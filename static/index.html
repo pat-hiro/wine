@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1a0a0e" />
+  <title>Wine Log</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            wine: {
+              50:  '#fdf2f4',
+              100: '#fbe4e8',
+              200: '#f5c3cd',
+              300: '#ed95a7',
+              400: '#e05f79',
+              500: '#cf3656',
+              600: '#b41f41',
+              700: '#911737',
+              800: '#701129',
+              900: '#4a0a1b',
+              950: '#2a0610',
+            }
+          },
+          fontFamily: {
+            sans: ['"Hiragino Sans"', '"Noto Sans JP"', 'system-ui', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root { color-scheme: dark light; }
+    html, body { -webkit-tap-highlight-color: transparent; }
+    body { font-size: 16px; }
+    .btn-tap { min-height: 44px; min-width: 44px; }
+    textarea, input, select { font-size: 16px !important; }
+    .fade-in { animation: fadeIn .2s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    .spinner { width: 18px; height: 18px; border: 2px solid rgba(255,255,255,.3); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .chip { border-radius: 9999px; padding: 2px 8px; font-size: 11px; }
+    .ta-auto { min-height: 80px; }
+  </style>
+</head>
+<body class="bg-stone-50 text-stone-900 dark:bg-wine-950 dark:text-stone-100 min-h-screen pb-24">
+
+  <header class="sticky top-0 z-20 backdrop-blur bg-white/80 dark:bg-wine-950/80 border-b border-stone-200 dark:border-wine-900">
+    <div class="max-w-xl mx-auto px-4 py-3 flex items-center justify-between">
+      <h1 class="text-lg font-bold tracking-tight">
+        <span class="text-wine-600 dark:text-wine-400">●</span> Wine Log
+      </h1>
+      <button id="themeToggle" class="btn-tap px-3 rounded-lg text-sm border border-stone-300 dark:border-wine-800">
+        <span class="dark:hidden">🌙</span><span class="hidden dark:inline">☀</span>
+      </button>
+    </div>
+    <nav class="max-w-xl mx-auto px-2 flex">
+      <button data-tab="list" class="tab-btn btn-tap flex-1 py-2 text-sm font-medium border-b-2 border-wine-600 text-wine-700 dark:text-wine-300">記録</button>
+      <button data-tab="new" class="tab-btn btn-tap flex-1 py-2 text-sm font-medium border-b-2 border-transparent text-stone-500">新規</button>
+      <button data-tab="stats" class="tab-btn btn-tap flex-1 py-2 text-sm font-medium border-b-2 border-transparent text-stone-500">統計</button>
+    </nav>
+  </header>
+
+  <main class="max-w-xl mx-auto px-4 py-4">
+
+    <!-- LIST TAB -->
+    <section id="tab-list" class="tab-panel">
+      <div class="flex gap-2 mb-3">
+        <input id="searchInput" type="search" placeholder="検索: 名前・産地・生産者・日付"
+               class="flex-1 px-3 py-2 rounded-lg border border-stone-300 dark:border-wine-800 bg-white dark:bg-wine-900/40" />
+        <select id="sortSelect" class="px-2 py-2 rounded-lg border border-stone-300 dark:border-wine-800 bg-white dark:bg-wine-900/40 text-sm">
+          <option value="date">新しい順</option>
+          <option value="rating">評価順</option>
+        </select>
+      </div>
+      <div id="wineList" class="space-y-3"></div>
+      <p id="emptyHint" class="hidden text-center text-stone-400 py-10 text-sm">まだ記録がありません。「新規」から追加。</p>
+    </section>
+
+    <!-- NEW TAB -->
+    <section id="tab-new" class="tab-panel hidden">
+      <form id="wineForm" class="space-y-3">
+        <div class="p-3 rounded-xl border-2 border-dashed border-wine-600/40 dark:border-wine-400/30 bg-wine-50/50 dark:bg-wine-900/20">
+          <label class="block text-sm font-medium mb-2">ラベル画像（任意・Claude Visionで自動入力）</label>
+          <div class="flex items-center gap-2">
+            <input id="imageInput" type="file" accept="image/*" capture="environment" class="hidden" />
+            <button type="button" id="pickImageBtn" class="btn-tap px-3 py-2 rounded-lg bg-wine-600 text-white text-sm">📷 撮影・選択</button>
+            <button type="button" id="analyzeBtn" class="btn-tap px-3 py-2 rounded-lg bg-stone-700 text-white text-sm disabled:opacity-40" disabled>ラベル解析</button>
+            <span id="imgStatus" class="text-xs text-stone-500"></span>
+          </div>
+          <img id="imgPreview" class="hidden mt-2 max-h-48 rounded-lg mx-auto" />
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium mb-1">ワイン名 <span class="text-red-500">*</span></label>
+          <input name="name" required class="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-wine-800 bg-white dark:bg-wine-900/40" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-sm font-medium mb-1">ヴィンテージ</label>
+            <input name="vintage" inputmode="numeric" class="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-wine-800 bg-white dark:bg-wine-900/40" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium mb-1">評価 (10点)</label>
+            <input name="rating" type="number" step="0.1" min="0" max="10" class="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-wine-800 bg-white dark:bg-wine-900/40" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">生産者</label>
+          <input name="producer" class="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-wine-800 bg-white dark:bg-wine-900/40" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">産地</label>
+          <input name="region" class="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-wine-800 bg-white dark:bg-wine-900/40" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">品種</label>
+          <input name="grapes" class="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-wine-800 bg-white dark:bg-wine-900/40" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-sm font-medium mb-1">飲んだ日</label>
+            <input name="date_drunk" type="date" class="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-wine-800 bg-white dark:bg-wine-900/40" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium mb-1">場所</label>
+            <input name="place" class="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-wine-800 bg-white dark:bg-wine-900/40" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">同行者</label>
+          <input name="companions" class="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-wine-800 bg-white dark:bg-wine-900/40" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">メモ</label>
+          <textarea name="raw_input" rows="3" placeholder="「！」で始めると簡易分析モード"
+                    class="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-wine-800 bg-white dark:bg-wine-900/40 ta-auto"></textarea>
+          <p class="text-xs text-stone-500 mt-1">通常＝詳細分析 / 「！」開始＝簡易分析</p>
+        </div>
+        <button type="submit" id="submitBtn" class="btn-tap w-full py-3 rounded-xl bg-wine-600 hover:bg-wine-700 text-white font-semibold shadow-lg disabled:opacity-50">
+          <span id="submitLabel">保存してAI分析を生成</span>
+        </button>
+      </form>
+    </section>
+
+    <!-- STATS TAB -->
+    <section id="tab-stats" class="tab-panel hidden">
+      <div class="grid grid-cols-2 gap-3 mb-4">
+        <div class="p-4 rounded-xl bg-white dark:bg-wine-900/40 border border-stone-200 dark:border-wine-800">
+          <div class="text-xs text-stone-500">総本数</div>
+          <div id="statTotal" class="text-3xl font-bold">-</div>
+        </div>
+        <div class="p-4 rounded-xl bg-white dark:bg-wine-900/40 border border-stone-200 dark:border-wine-800">
+          <div class="text-xs text-stone-500">平均評価</div>
+          <div id="statAvg" class="text-3xl font-bold">-</div>
+        </div>
+      </div>
+      <div class="p-4 rounded-xl bg-white dark:bg-wine-900/40 border border-stone-200 dark:border-wine-800 mb-3">
+        <h3 class="text-sm font-semibold mb-2">産地分布</h3>
+        <div id="statRegions" class="space-y-1 text-sm"></div>
+      </div>
+      <div class="p-4 rounded-xl bg-white dark:bg-wine-900/40 border border-stone-200 dark:border-wine-800 mb-3">
+        <h3 class="text-sm font-semibold mb-2">品種分布</h3>
+        <div id="statGrapes" class="space-y-1 text-sm"></div>
+      </div>
+      <div class="p-4 rounded-xl bg-white dark:bg-wine-900/40 border border-stone-200 dark:border-wine-800">
+        <h3 class="text-sm font-semibold mb-2">月別推移</h3>
+        <div id="statMonthly" class="space-y-1 text-sm"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Detail modal -->
+  <div id="detailModal" class="hidden fixed inset-0 z-30 bg-black/60 overflow-y-auto">
+    <div class="max-w-xl mx-auto my-4 bg-white dark:bg-wine-950 rounded-2xl shadow-2xl fade-in">
+      <div class="sticky top-0 flex items-center justify-between px-4 py-3 border-b border-stone-200 dark:border-wine-900 bg-white dark:bg-wine-950 rounded-t-2xl">
+        <h2 id="detailTitle" class="font-bold text-lg truncate pr-2"></h2>
+        <button id="closeDetail" class="btn-tap px-3">✕</button>
+      </div>
+      <div id="detailBody" class="p-4 space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- Loading overlay -->
+  <div id="loadingOverlay" class="hidden fixed inset-0 z-40 bg-black/60 flex items-center justify-center">
+    <div class="bg-white dark:bg-wine-900 px-6 py-5 rounded-xl flex items-center gap-3 shadow-xl">
+      <span class="spinner"></span>
+      <span id="loadingText" class="text-sm font-medium">処理中…</span>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
