@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>ククルチ (Pot Fold) GTO レンジビューア</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel2: #1f242e; --line: #2a313d;
+    --txt: #e6e9ef; --muted: #8a93a3; --accent: #19c37d; --fold: #2a313d;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt);
+         font-family: -apple-system, "Hiragino Kaku Gothic ProN", system-ui, sans-serif; }
+  header { padding: 14px 16px; border-bottom:1px solid var(--line);
+           display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  h1 { font-size: 17px; margin:0; font-weight:600; }
+  .sub { color:var(--muted); font-size:12px; }
+  main { padding: 16px; max-width: 980px; margin:0 auto; }
+  .card-panel { background:var(--panel); border:1px solid var(--line);
+                border-radius:12px; padding:14px; margin-bottom:14px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .label { font-size:12px; color:var(--muted); margin-right:6px; }
+  button { cursor:pointer; border:1px solid var(--line); background:var(--panel2);
+           color:var(--txt); border-radius:8px; padding:7px 11px; font-size:13px; }
+  button.on { background:var(--accent); color:#04130c; border-color:var(--accent); font-weight:600; }
+  .rank-btn { width:34px; padding:7px 0; text-align:center; }
+  .suit-btn { width:38px; font-size:16px; }
+  .suit-c { color:#7bd88f; } .suit-d { color:#6db3f2; }
+  .suit-h { color:#f2706d; } .suit-s { color:#cfd6e1; }
+  .board-display { font-size:30px; letter-spacing:2px; min-height:40px; }
+  .board-slot { display:inline-block; min-width:46px; }
+  .grid { display:grid; grid-template-columns: repeat(13, 1fr); gap:2px;
+          max-width:560px; }
+  .cell { aspect-ratio:1/1; border-radius:3px; position:relative;
+          font-size:10px; display:flex; align-items:flex-start; justify-content:flex-start;
+          color:#0b0d10; overflow:hidden; }
+  .cell .lab { padding:1px 2px; font-weight:600; opacity:.85; }
+  .cell .pct { position:absolute; bottom:1px; right:2px; font-size:9px; opacity:.8; }
+  .cell.na { background:#11141a; color:#3a4250; }
+  .tabs { display:flex; gap:6px; margin-bottom:10px; }
+  .legend { display:flex; align-items:center; gap:8px; font-size:11px; color:var(--muted); margin-top:8px;}
+  .legend .bar { width:140px; height:10px; border-radius:5px;
+     background:linear-gradient(90deg,#2a313d,#b7791f,#19c37d); }
+  textarea { width:100%; min-height:70px; background:var(--panel2); color:var(--txt);
+             border:1px solid var(--line); border-radius:8px; padding:8px; font-size:13px;
+             font-family: ui-monospace, monospace; }
+  .hint { font-size:11px; color:var(--muted); margin:4px 0 8px; }
+  .status { font-size:12px; color:var(--muted); }
+  .pos-grids { display:flex; gap:18px; flex-wrap:wrap; }
+  .pos-block h3 { margin:0 0 6px; font-size:13px; }
+  details summary { cursor:pointer; color:var(--muted); font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ククルチ <span class="sub">Pot Fold — GTO レンジビューア</span></h1>
+</header>
+<main>
+
+  <div class="card-panel">
+    <div class="row" style="margin-bottom:10px;">
+      <span class="label">人数</span>
+      <button id="p2" class="on" data-players="2">ヘッズアップ</button>
+      <button id="p3" data-players="3">3ウェイ</button>
+    </div>
+    <div class="row" style="margin-bottom:8px;">
+      <span class="label">ランク</span>
+      <span id="ranks"></span>
+    </div>
+    <div class="row" style="margin-bottom:8px;">
+      <span class="label">スート</span>
+      <span id="suits"></span>
+    </div>
+    <div class="row" style="margin-bottom:8px;">
+      <div class="board-display" id="board"></div>
+      <button id="clear" style="margin-left:auto;">クリア</button>
+    </div>
+    <div class="status" id="boardStatus">3枚選んでください（例: As Kd 7c）</div>
+  </div>
+
+  <div class="card-panel" id="resultPanel" style="display:none;">
+    <div class="tabs" id="posTabs"></div>
+    <div id="gridArea"></div>
+    <div class="legend">
+      <span>フォールド</span><span class="bar"></span><span>コール100%</span>
+      <span style="margin-left:auto;" id="rangeMeta"></span>
+    </div>
+
+    <details style="margin-top:12px;">
+      <summary>このボードのGTOレンジを取り込む（GTOWから貼り付け）</summary>
+      <div class="hint">
+        現在のポジション「<b id="importPos"></b>」のコールレンジ文字列を貼り付け → 保存。
+        例: <code>AA,KK,AKs,AQs:0.5,A5s+,KhQh</code>。スート同型で正規化保存され、同じ模様の
+        ボードはどのスートで入れても表示されます。
+      </div>
+      <textarea id="rangeInput" placeholder="AA,KK,QQ,AKs,AQs:0.5,JhTh,..."></textarea>
+      <div class="row" style="margin-top:8px;">
+        <button id="saveRange" class="on">保存</button>
+        <span class="status" id="saveStatus"></span>
+      </div>
+    </details>
+  </div>
+
+</main>
+<script src="/web/app.js"></script>
+</body>
+</html>
